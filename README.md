@@ -48,7 +48,6 @@ Horizon OS 2.7 added refresh rates up to 207 Hz on Quest 3, but only lists them 
 
 ## Known limits
 
-- **Only partly tested on a real headset.** On a Quest 3 (Horizon OS v210) with Touch Pro controllers: startup, menu, hand and controller pointers, controller models, dynamic occlusion, capsense hands, hands + controllers together, MSAA changes and refresh rates up to 207 Hz. All 45 modules were also run on the Meta XR Simulator with controllers, 11 of them with hands. The simulator has no depth sensor, Fast Motion, Wide Motion, prediction data, performance metrics or physical haptics.
 - **Render scale and MSAA apply at the next start.** Changing them while the app runs recreates the eye textures, which froze the picture or left old frames on screen (Unity 6000.0.67f1, OpenXR plugin 1.19.1).
 - **200 and 207 Hz can show lines or noise**, seen on the test headset. Pick a lower rate if yours does it too.
 - **Subsampled Layout is off.** With foveation on, it drew enlarged, misplaced tiles in the right eye.
