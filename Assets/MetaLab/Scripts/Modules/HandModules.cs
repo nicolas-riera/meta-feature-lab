@@ -162,7 +162,10 @@ namespace MetaLab
             Info = "Tracks hands and controllers at the same time. Hold one controller and use your other bare hand, or put a controller down and see it stay tracked where it lies.";
         }
 
-        public override string Unsupported() => OVRPlugin.IsMultimodalHandsControllersSupported() ? null : "not available here";
+        /// <summary>OVRPlugin.IsMultimodalHandsControllersSupported is no use here: in SDK v210 it tells whether the mode is on, not whether it exists.</summary>
+        public static bool Supported => UnityEngine.XR.OpenXR.OpenXRRuntime.IsExtensionEnabled("XR_META_simultaneous_hands_and_controllers");
+
+        public override string Unsupported() => Supported ? null : "not available here";
 
         protected override void TurnOn()
         {
@@ -178,12 +181,10 @@ namespace MetaLab
 
         public override void Tick()
         {
-            var rig = L.rig;
             foreach (var p in L.Pointers)
             {
                 if (OVRInput.GetControllerIsInHandState(p.Side) != OVRInput.ControllerInHandState.ControllerNotInHand) continue;
-                var detached = p.Right ? rig.rightControllerAnchor : rig.leftControllerAnchor;
-                if (detached) Gfx.Axes(detached.position, detached.rotation, 0.1f);
+                Gfx.Axes(p.Anchor.position, p.Anchor.rotation, 0.1f);
             }
         }
 
@@ -218,7 +219,10 @@ namespace MetaLab
             foreach (var h in new[] { L.leftHand, L.rightHand }) if (h) h.m_showState = OVRInput.InputDeviceShowState.ControllerNotInHand;
         }
 
+        private static float Gap(bool right) => Vector3.Distance((right ? L.rightHand : L.leftHand).transform.position, L.ControllerAnchor(right).position) * 100;
+
         public override void Status(StringBuilder s) =>
-            s.AppendLine($"Active: {YesNo(OVRPlugin.IsControllerDrivenHandPosesEnabled())}").AppendLine($"Natural: {YesNo(OVRPlugin.AreControllerDrivenHandPosesNatural())}");
+            s.AppendLine($"Active: {YesNo(OVRPlugin.IsControllerDrivenHandPosesEnabled())}").AppendLine($"Natural: {YesNo(OVRPlugin.AreControllerDrivenHandPosesNatural())}")
+             .AppendLine($"Wrist to controller: {Gap(false):0.0} cm left, {Gap(true):0.0} cm right");
     }
 }

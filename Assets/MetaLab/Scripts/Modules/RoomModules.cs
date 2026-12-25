@@ -26,22 +26,31 @@ namespace MetaLab
     public class OcclusionModule : LabModule
     {
         private OcclusionShadersMode _mode = OcclusionShadersMode.SoftOcclusion;
+        private bool _models = true;
+        private float _nextSwap;
 
         public override void Setup()
         {
             Id = "occlusion"; Title = "Dynamic occlusion"; Category = ModuleCatalog.Space;
             Requires = new[] { "passthrough" }; Permissions = new[] { MetaLab.Permissions.Scene };
-            Info = "Real objects, people and your own hands hide virtual objects correctly, using the live depth sensor. Walk around the floating orbs or put your hand in front of them.";
+            Info = "Real objects, people and your own hands hide virtual objects correctly, using the live depth sensor. Walk around the floating orbs or put your hand in front of them, of this menu, or of a controller.";
             Choice("Edges", new[] { OcclusionShadersMode.SoftOcclusion, OcclusionShadersMode.HardOcclusion }, () => _mode, v => { _mode = v; if (On) L.depth.OcclusionShadersMode = v; });
+            Toggle("Hide the menu too", () => Occluded.Menu, v => Occluded.Menu = v);
+            Toggle("Hide controllers and hands", () => _models, v => { _models = v; _nextSwap = 0; if (!v) Occluded.RestoreModels(); });
             Toggle("Remove hands from depth", () => L.depth.RemoveHands, v => L.depth.RemoveHands = v);
         }
 
         public override string Unsupported() => EnvironmentDepthManager.IsSupported ? null : "Depth API is not available here";
-        protected override void TurnOn() { L.depth.OcclusionShadersMode = _mode; DepthUse.Set(Id, true); }
-        protected override void TurnOff() { L.depth.OcclusionShadersMode = OcclusionShadersMode.None; DepthUse.Set(Id, false); }
+        protected override void TurnOn() { L.depth.OcclusionShadersMode = _mode; DepthUse.Set(Id, true); _nextSwap = 0; }
+        protected override void TurnOff() { L.depth.OcclusionShadersMode = OcclusionShadersMode.None; DepthUse.Set(Id, false); Occluded.RestoreModels(); }
 
         public override void Tick()
         {
+            if (_models && Time.unscaledTime > _nextSwap)
+            {
+                _nextSwap = Time.unscaledTime + 0.5f;
+                Occluded.SwapModels();
+            }
             for (var i = 0; i < 10; i++)
             {
                 var a = i / 10f * Mathf.PI * 2 + Time.time * 0.12f;

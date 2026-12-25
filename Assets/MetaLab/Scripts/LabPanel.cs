@@ -330,6 +330,7 @@ namespace MetaLab
             r.name = name;
             var image = r.gameObject.AddComponent<Image>();
             image.color = c;
+            image.material = Occluded.Ui;
             return image;
         }
 
@@ -338,6 +339,7 @@ namespace MetaLab
             var r = Container(parent, x, y, w, h);
             r.name = "Text";
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
+            t.fontSharedMaterial = Occluded.MenuText;
             t.text = text;
             t.fontSize = size;
             t.alignment = align;

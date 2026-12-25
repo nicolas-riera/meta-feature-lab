@@ -9,17 +9,22 @@ namespace MetaLab
 {
     public class DisplayModule : LabModule
     {
-        private static UniversalRenderPipelineAsset Urp => GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
         private OVRPlugin.LayerSharpenType _sharpen = OVRPlugin.LayerSharpenType.None;
 
         public override void Setup()
         {
             Id = "display"; Title = "Display settings"; Category = ModuleCatalog.Display; Kind = ModuleKind.Settings;
-            Info = "Refresh rate up to 207 Hz on Quest 3 (Horizon OS 2.7+), render resolution, anti-aliasing, sharpening and color space. The system may cap the rate when the battery is low or the headset is hot.";
+            Info = "Refresh rate up to 207 Hz on Quest 3 (Horizon OS 2.7+), render resolution, anti-aliasing, sharpening and color space. The system may cap the rate when the battery is low or the headset is hot. Some headsets show lines or noise at 200 Hz and above: go back to 180 Hz or lower if yours does. Render scale and MSAA change at the next start.";
             Options.Add(new Option { Label = "Refresh rate", Value = () => $"{OVRManager.display?.displayFrequency ?? 0:0} Hz", Change = Refresh });
             Button("Maximum refresh rate preset", MaxRefresh);
-            Slider("Render scale", () => Urp ? Urp.renderScale : 1, v => { if (Urp) Urp.renderScale = v; }, 0.5f, 1.6f, 0.1f, "0.0");
-            Choice("MSAA", new[] { 1, 2, 4 }, () => Urp ? Urp.msaaSampleCount : 1, v => { if (Urp) Urp.msaaSampleCount = v; }, v => v == 1 ? "Off" : v + "x");
+            Options.Add(new Option
+            {
+                Label = "Render scale", Value = () => $"{StartupDisplay.Scale:0.0}{(StartupDisplay.ScalePending ? " (restart)" : "")}",
+                Change = d => StartupDisplay.Scale = Mathf.Clamp(Mathf.Round(StartupDisplay.Scale * 10 + d) / 10, 0.5f, 1.6f),
+            });
+            Choice("MSAA", new[] { 1, 2, 4 }, () => StartupDisplay.Msaa, v => StartupDisplay.Msaa = v,
+                v => (v == 1 ? "Off" : v + "x") + (StartupDisplay.MsaaPending ? " (restart)" : ""));
+            Button("Restart to apply scale and MSAA", StartupDisplay.Restart);
             EnumChoice("Compositor sharpening", () => _sharpen, v => { _sharpen = v; L.manager.sharpenType = v; });
             Choice("Color space", new[] { OVRManager.ColorSpace.P3, OVRManager.ColorSpace.Rec_709, OVRManager.ColorSpace.Rec_2020, OVRManager.ColorSpace.Quest, OVRManager.ColorSpace.Adobe_RGB, OVRManager.ColorSpace.Unmanaged },
                 () => L.manager.colorGamut, v => L.manager.colorGamut = v);
@@ -68,10 +73,9 @@ namespace MetaLab
             _wanted = 0;
         }
 
-        /// <summary>207 Hz leaves 4.8 ms per frame, so everything expensive goes down first.</summary>
+        /// <summary>207 Hz leaves 4.8 ms per frame, so clocks go up and foveation gets stronger.</summary>
         private void MaxRefresh()
         {
-            if (Urp) { Urp.renderScale = 0.7f; Urp.msaaSampleCount = 2; }
             OVRManager.suggestedCpuPerfLevel = OVRManager.ProcessorPerformanceLevel.Boost;
             OVRManager.suggestedGpuPerfLevel = OVRManager.ProcessorPerformanceLevel.Boost;
             OVRManager.foveatedRenderingLevel = OVRManager.FoveatedRenderingLevel.HighTop;
@@ -94,7 +98,7 @@ namespace MetaLab
 
     public class FoveationModule : LabModule
     {
-        private OVRManager.FoveatedRenderingLevel _level = OVRManager.FoveatedRenderingLevel.High;
+        private OVRManager.FoveatedRenderingLevel _level = OVRManager.FoveatedRenderingLevel.Low;
         private bool _dynamic;
 
         public override void Setup()

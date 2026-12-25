@@ -2831,6 +2831,9 @@ MonoBehaviour:
   - {fileID: 4900000, guid: e74ccdce0174db947ab8611a1b39d5ba, type: 3}
   - {fileID: 4900000, guid: 5c33e7b3e50fc944889c808743559b6f, type: 3}
   shaders:
+  - {fileID: 4800000, guid: 355c236edf5841b6965a3f16f4fec32d, type: 3}
+  - {fileID: 4800000, guid: a03511579c464c8eb0a7c3f7b7485045, type: 3}
+  - {fileID: 4800000, guid: c5988e53b3b94fd29cec6d090c93139a, type: 3}
   - {fileID: 4800000, guid: 257e52eceedf0ff43a09cd892a1a27e7, type: 3}
   - {fileID: 4800000, guid: 2f626756a3a031a40a61438da6be2560, type: 3}
   - {fileID: 4800000, guid: c7dd1a508803f214ea295277de1ca042, type: 3}

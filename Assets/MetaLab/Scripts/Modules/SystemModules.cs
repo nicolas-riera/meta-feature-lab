@@ -194,7 +194,7 @@ namespace MetaLab
             Row("Instant raycast", () => EnvironmentRaycastManager.IsSupported);
             Row("QR codes", () => L.mruk.QRCodeTrackingSupported);
             Row("Keyboard tracking", () => OVRAnchor.TrackerConfiguration.KeyboardTrackingSupported);
-            Row("Hands + controllers", OVRPlugin.IsMultimodalHandsControllersSupported);
+            Row("Hands + controllers", () => MultimodalModule.Supported);
             Row("Body tracking", () => OVRPlugin.bodyTrackingSupported);
             Row("Face expressions", () => OVRPlugin.faceTracking2Supported);
             Row("Visemes", () => OVRPlugin.faceTrackingVisemesSupported);

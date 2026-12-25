@@ -78,6 +78,7 @@ namespace MetaLab
             Gfx.Init();
             Cam = rig.GetComponentsInChildren<Camera>(true).First(c => c.name == "CenterEyeAnchor");
             Pointers = new[] { new Pointer(false), new Pointer(true) };
+            SeparateHandsAndControllers();
         }
 
         private void Start()
@@ -171,6 +172,8 @@ namespace MetaLab
             }
             if (OVRInput.GetDown(OVRInput.Button.Start) || (OVRInput.GetDown(OVRInput.Button.Start, OVRInput.Controller.Hands))) Panel.Summon();
 
+            RefreshControllerModels();
+            PlaceHandsAndControllers();
             foreach (var p in Pointers) p.Refresh();
             Grabbable.Tick(Pointers);
             Panel.Tick(Pointers);
@@ -187,12 +190,81 @@ namespace MetaLab
 
         private void LateUpdate() => Gfx.Flush();
 
+        private readonly Transform[] _controllerAnchors = new Transform[2];
+        /// <summary>Follows the controller itself, held or not.</summary>
+        public Transform ControllerAnchor(bool right) => _controllerAnchors[right ? 1 : 0];
+
+        /// <summary>
+        /// The rig has one anchor per side, for the hand or the controller. That is not enough when both are tracked (hands +
+        /// controllers, capsense), so each one gets its own place here.
+        /// </summary>
+        private void SeparateHandsAndControllers()
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                _controllerAnchors[i] = new GameObject(i == 1 ? "RightController" : "LeftController").transform;
+                _controllerAnchors[i].SetParent(Tracking, false);
+            }
+            foreach (var model in controllerModels)
+                if (model && model.TryGetComponent<OVRControllerHelper>(out var helper))
+                    model.transform.SetParent(ControllerAnchor(helper.m_controller == OVRInput.Controller.RTouch), false);
+            foreach (var hand in new[] { leftHand, rightHand }) if (hand) hand.transform.SetParent(Tracking, false);
+        }
+
+        private void PlaceHandsAndControllers()
+        {
+            foreach (var p in Pointers)
+            {
+                if (OVRInput.IsControllerConnected(p.Controller))
+                    ControllerAnchor(p.Right).SetLocalPositionAndRotation(OVRInput.GetLocalControllerPosition(p.Controller), OVRInput.GetLocalControllerRotation(p.Controller));
+                if (!p.Hand || !p.Hand.IsDataValid) continue;
+                var wrist = ((OVRSkeleton.IOVRSkeletonDataProvider)p.Hand).GetSkeletonPoseData().RootPose;
+                p.Hand.transform.SetLocalPositionAndRotation(wrist.Position.FromFlippedZVector3f(), wrist.Orientation.FromFlippedZQuatf());
+            }
+        }
+
+        /// <summary>
+        /// OVRControllerHelper picks its model once at startup. If the controllers are not awake yet it settles on Touch Plus,
+        /// even for Touch Pro, so the model is corrected here as soon as the headset reports a type. A controller lying on the
+        /// table can be reported as Touch Plus by mistake, so Touch Pro on either side wins.
+        /// </summary>
+        private void RefreshControllerModels()
+        {
+            var plus = false;
+            var pro = false;
+            foreach (var hand in new[] { OVRPlugin.Hand.HandLeft, OVRPlugin.Hand.HandRight })
+            {
+                var held = OVRPlugin.GetCurrentInteractionProfile(hand);
+                pro |= held == OVRPlugin.InteractionProfile.TouchPro || OVRPlugin.GetCurrentDetachedInteractionProfile(hand) == OVRPlugin.InteractionProfile.TouchPro;
+                plus |= held == OVRPlugin.InteractionProfile.TouchPlus;
+            }
+            if (pro) ProControllers = true;
+            else if (plus) ProControllers = false;
+            else return;
+            var type = System.Enum.ToObject(HelperType.FieldType, ProControllers ? 4 : 5); // ControllerType.TouchPro : TouchPlus
+            foreach (var model in controllerModels)
+            {
+                var helper = model ? model.GetComponent<OVRControllerHelper>() : null;
+                if (!helper || !(bool)HelperReady.GetValue(helper) || HelperType.GetValue(helper).Equals(type)) continue;
+                HelperType.SetValue(helper, type);
+                HelperCached.SetValue(helper, false); // Makes the helper swap its model on its next update.
+                Debug.Log($"[Lab] {helper.name}: {type}");
+            }
+        }
+
+        /// <summary>True once Touch Pro controllers were seen.</summary>
+        public bool ProControllers { get; private set; }
+        private static readonly System.Reflection.FieldInfo HelperReady = HelperField("m_controllerModelsInitialized"), HelperCached = HelperField("m_prevControllerConnectedCached"), HelperType = HelperField("activeControllerType");
+        private static System.Reflection.FieldInfo HelperField(string field) =>
+            typeof(OVRControllerHelper).GetField(field, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
         public static TextMeshPro Label(string text, Vector3 position, float size, Transform parent = null)
         {
             var go = new GameObject("Label");
             go.transform.SetParent(parent, false);
             go.transform.position = position;
             var t = go.AddComponent<TextMeshPro>();
+            t.fontSharedMaterial = Occluded.LabelText;
             t.text = text;
             t.fontSize = size;
             t.alignment = TextAlignmentOptions.Center;

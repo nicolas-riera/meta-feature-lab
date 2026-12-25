@@ -34,7 +34,7 @@ public static class ProjectSetup
 
     private static readonly string[] AndroidFeatures =
     {
-        "com.meta.openxr.feature.metaxr", "com.meta.openxr.feature.foveation", "com.meta.openxr.feature.subsampledLayout", "com.meta.openxr.feature.spacewarp",
+        "com.meta.openxr.feature.metaxr", "com.meta.openxr.feature.foveation", "com.meta.openxr.feature.spacewarp",
         "com.unity.openxr.feature.metaquest", "com.unity.openxr.feature.input.oculustouch", "com.unity.openxr.feature.input.metaquestpro",
         "com.unity.openxr.feature.input.metaquestplus",
         ExtendedRefreshRateFeature.FeatureId,
@@ -69,8 +69,8 @@ public static class ProjectSetup
     {
         PlayerSettings.companyName = "MetaFeatureLab";
         PlayerSettings.productName = "Meta Feature Lab";
-        PlayerSettings.bundleVersion = "1.0.0";
-        PlayerSettings.Android.bundleVersionCode = 1;
+        PlayerSettings.bundleVersion = "1.0.1";
+        PlayerSettings.Android.bundleVersionCode = 2;
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.metafeaturelab.app");
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Low);
@@ -179,7 +179,12 @@ public static class ProjectSetup
             // The detached Touch Plus profile suggests thumbrest/force, which that controller lacks, so OpenXR rejects the whole profile.
             // OVRInput registers its own detached bindings, so none of the detached profiles are needed.
             if (type.StartsWith("Detached")) wanted = false;
-            if (group == BuildTargetGroup.Standalone && type is "MetaXRSpaceWarp" or "MetaXRSubsampledLayout" && group == BuildTargetGroup.Standalone) wanted = false;
+            // With foveation on, Subsampled Layout shows enlarged, misplaced tiles in the right eye (Quest 3, Horizon OS v210).
+            if (type == "MetaXRSubsampledLayout") wanted = false;
+            // Hidden feature of Unity's Meta OpenXR package. When it is off, the build leaves out libUnityARFoundationMeta.so and
+            // the app crashes at startup on the headset.
+            if (type == "OpenXRLifeCycleFeature") wanted = true;
+            if (group == BuildTargetGroup.Standalone && type == "MetaXRSpaceWarp") wanted = false;
             feature.enabled = wanted;
             EditorUtility.SetDirty(feature);
             if (wanted) Debug.Log($"[Setup] {group} feature on: {type} ({id})");
@@ -511,7 +516,18 @@ public static class ProjectSetup
             options = BuildOptions.None,
         });
         var s = report.summary;
+        var missing = s.result == BuildResult.Succeeded ? MissingLibraries("Build/MetaFeatureLab.apk") : "";
+        if (missing != "") Debug.LogError($"[Setup] Native libraries missing from the APK: {missing}");
         Debug.Log($"[Setup] Build {s.result}: {s.totalErrors} errors, {s.totalSize / 1048576} MB, {s.totalTime}");
-        if (Application.isBatchMode) EditorApplication.Exit(s.result == BuildResult.Succeeded ? 0 : 1);
+        if (Application.isBatchMode) EditorApplication.Exit(s.result == BuildResult.Succeeded && s.totalErrors == 0 && missing == "" ? 0 : 1);
+    }
+
+    /// <summary>Packages can drop native libraries from a build without an error, which only shows as a crash on the headset.</summary>
+    private static string MissingLibraries(string apk)
+    {
+        var needed = new[] { "libOVRPlugin", "libUnityOpenXR", "libUnityARFoundationMeta", "libopenxr_loader", "libmrutilitykitshared", "libhaptics_sdk", "libMetaXRAudioUnity", "libInteractionSdk" };
+        using var zip = System.IO.Compression.ZipFile.OpenRead(apk);
+        var present = zip.Entries.Select(e => e.FullName).ToHashSet();
+        return string.Join(", ", needed.Where(n => !present.Contains($"lib/arm64-v8a/{n}.so")));
     }
 }

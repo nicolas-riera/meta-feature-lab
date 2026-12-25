@@ -244,7 +244,7 @@ namespace MetaLab
         {
             foreach (var right in new[] { false, true })
             {
-                var parent = right ? L.rig.rightHandAnchor : L.rig.leftHandAnchor;
+                var parent = L.ControllerAnchor(right);
                 var go = Own(Instantiate(L.runtimeControllerPrefab));
                 go.SetActive(false);
                 go.transform.SetParent(parent, false);

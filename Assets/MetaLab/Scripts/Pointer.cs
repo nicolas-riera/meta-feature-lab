@@ -23,12 +23,33 @@ namespace MetaLab
         public OVRInput.Controller Controller => Right ? OVRInput.Controller.RTouch : OVRInput.Controller.LTouch;
         public OVRInput.Hand Side => Right ? OVRInput.Hand.HandRight : OVRInput.Hand.HandLeft;
         public OVRHand Hand => Right ? Lab.I.rightHand : Lab.I.leftHand;
-        public Transform Anchor => Right ? Lab.I.rig.rightHandAnchor : Lab.I.rig.leftHandAnchor;
+        public Transform Anchor => Lab.I.ControllerAnchor(Right);
         public bool ControllerActive => OVRInput.IsControllerConnected(Controller) &&
             OVRInput.GetControllerIsInHandState(Side) != OVRInput.ControllerInHandState.ControllerNotInHand;
-        public bool HandActive => Hand && Hand.IsTracked;
+        /// <summary>Tracked and not hidden because it holds a controller.</summary>
+        public bool HandActive => Hand && Hand.IsTracked && Hand.IsDataValid;
 
         public Ray Ray => new(Origin, Direction);
+
+        private const float SwitchDelay = 0.25f;
+        private bool _useController;
+        private float _disagree, _lastDown = -1;
+
+        /// <summary>
+        /// Capsense hands report a hand and a controller in the same place, and which one counts can flip for a frame during a
+        /// press, which would click twice. So the pointer only changes source once the new one has lasted a moment.
+        /// </summary>
+        private bool ChooseSource()
+        {
+            var controller = ControllerActive;
+            if (controller == _useController) { _disagree = 0; return false; }
+            _disagree += Time.unscaledDeltaTime;
+            var currentUsable = _useController ? OVRInput.IsControllerConnected(Controller) : HandActive;
+            if (currentUsable && _disagree < SwitchDelay) return false;
+            _useController = controller;
+            _disagree = 0;
+            return true;
+        }
 
         public void Refresh()
         {
@@ -36,7 +57,8 @@ namespace MetaLab
             Valid = false;
             OverUi = false;
             RayLength = 3;
-            if (ControllerActive)
+            var switched = ChooseSource();
+            if (_useController)
             {
                 Valid = true;
                 IsHand = false;
@@ -54,8 +76,9 @@ namespace MetaLab
                 Valid = Hand.IsPointerPoseValid;
                 if (Hand.PointerPose)
                 {
-                    Origin = Hand.PointerPose.position;
-                    Rotation = Hand.PointerPose.rotation;
+                    // PointerPose is a root object holding a tracking space pose, so it ignores any offset of the rig (world lock).
+                    Origin = Lab.Tracking.TransformPoint(Hand.PointerPose.localPosition);
+                    Rotation = Lab.Tracking.rotation * Hand.PointerPose.localRotation;
                     Direction = Rotation * Vector3.forward;
                 }
                 if (HandBones.TryTip(Right, 1, out var index) && HandBones.TryTip(Right, 0, out var thumb))
@@ -66,7 +89,12 @@ namespace MetaLab
                 else Tip = Grip = Origin;
                 click = grab = Hand.GetFingerIsPinching(OVRHand.HandFinger.Index) && !Hand.IsSystemGestureInProgress;
             }
-            ClickDown = click && !Click; ClickUp = !click && Click; Click = click;
+            if (switched) { Click = click; Grab = grab; } // A button already held on the other source is not a new click.
+            ClickDown = click && !Click;
+            // Switching hand modes drops the trigger for about 80 ms, which would count as a second press.
+            if (ClickDown && Time.unscaledTime - _lastDown < 0.15f) ClickDown = false;
+            if (ClickDown) _lastDown = Time.unscaledTime;
+            ClickUp = !click && Click; Click = click;
             GrabDown = grab && !Grab; GrabUp = !grab && Grab; Grab = grab;
             Velocity = Vector3.Lerp(Velocity, (Grip - _lastGrip) / Mathf.Max(Time.deltaTime, 1e-3f), 0.4f);
             _lastGrip = Grip;
